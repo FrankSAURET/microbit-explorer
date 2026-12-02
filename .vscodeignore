@@ -15,3 +15,8 @@ locales/**
 scripts/**
 *.zip
 *.vsix
+.github/**
+CLAUDE.md
+todo.md
+A Examiner/**
+Archives/**

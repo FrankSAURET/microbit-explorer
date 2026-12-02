@@ -16,7 +16,7 @@
 	},
 	"license": "MIT, GPL3",
 	"engines": {
-		"vscode": "^1.52.0"
+		"vscode": "^1.81.0"
 	},
 	"icon": "image/microbit-explorer.png",
 	"galleryBanner": {
@@ -342,7 +342,8 @@
 		"watch": "tsc -watch -p ./",
 		"pretest": "npm run compile && npm run lint",
 		"lint": "eslint src --ext ts",
-		"test": "node ./out/test/runTest.js"
+		"test": "node ./out/test/runTest.js",
+		"publier": "node scripts/publier.mjs"
 	},
 	"devDependencies": {
 		"@electron/rebuild": "^3.3.0",
@@ -354,6 +355,7 @@
 		"@typescript-eslint/eslint-plugin": "^6.5.0",
 		"@typescript-eslint/parser": "^6.5.0",
 		"@vscode/test-electron": "^2.3.4",
+		"@vscode/vsce": "4.1.1",
 		"electron": "^26.1.0",
 		"eslint": "^8.48.0",
 		"minimist": "^1.2.8",

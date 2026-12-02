@@ -1,0 +1,90 @@
+# Publication de microbit-explorer sur le Visual Studio Marketplace par Trusted Publishing (OIDC).
+# Aucun VSCE_PAT : le Marketplace fait confiance à CE fichier, dans CE dépôt, dans l'environnement « marketplace ».
+# Le nom du fichier (publier.yml) doit correspondre à la politique enregistrée sur la page éditeur.
+# Pas d'Open VSX pour cette extension.
+#
+# Déclenchement : pousser une étiquette vX.Y.Z identique à la version de package.json
+#   git tag v2026.12.0 ; git push origin v2026.12.0   (ou : npm run publier)
+# ou relancer à la main depuis l'onglet Actions EN CHOISISSANT L'ÉTIQUETTE dans « Use workflow from »
+# (l'environnement n'accepte que les étiquettes v* : un lancement depuis main est refusé).
+#
+# Relançable sans risque : --skip-duplicate.
+#
+# Actions figées par empreinte (SHA) : ce travail a le droit de demander un jeton de publication,
+# une étiquette d'action déplacée en amont ne doit pas pouvoir s'y glisser.
+
+name: Publier (Marketplace)
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+# Une étiquette poussée deux fois ne lance pas deux publications en parallèle.
+concurrency:
+  group: publier
+  cancel-in-progress: false
+
+jobs:
+  publier:
+    runs-on: ubuntu-latest
+    environment: marketplace        # doit exister dans Settings > Environments, même nom que dans la politique
+    permissions:
+      contents: read
+      id-token: write               # indispensable : autorise la demande du jeton OIDC
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      # Pas de cache npm : un cache partagé pourrait être empoisonné.
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22
+
+      # package-lock.json est ignoré par git dans ce dépôt : npm ci impossible, donc npm install.
+      # vsce reste figée exacte (4.1.1) dans package.json.
+      - run: npm install --no-audit --no-fund
+
+      - name: Vérifier que l'étiquette correspond à package.json
+        run: |
+          if [ "${GITHUB_REF_TYPE}" != "tag" ]; then
+            echo "À lancer depuis une étiquette v*, pas depuis ${GITHUB_REF_NAME}" >&2
+            exit 1
+          fi
+          VERSION=$(node -p "require('./package.json').version")
+          if [ "${GITHUB_REF_NAME}" != "v${VERSION}" ]; then
+            echo "Étiquette ${GITHUB_REF_NAME} ≠ version v${VERSION} de package.json" >&2
+            exit 1
+          fi
+
+      # Même garde-fou que scripts/publier.mjs, en plus strict : la version absente du titre bloque.
+      - name: Vérifier la tête du CHANGELOG
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          TITRE=$(grep -m1 '^## ' CHANGELOG.md || true)
+          if echo "$TITRE" | grep -qi 'prochaine publication'; then
+            echo "CHANGELOG pas prêt : « $TITRE »" >&2
+            exit 1
+          fi
+          if ! echo "$TITRE" | grep -qF "$VERSION"; then
+            echo "La tête du CHANGELOG (« $TITRE ») ne porte pas la version $VERSION" >&2
+            exit 1
+          fi
+
+      # vscode:prepublish (npm run compile) est lancé automatiquement par vsce package.
+      - name: Construire le paquet
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          echo "VSIX=microbit-explorer-${VERSION}.vsix" >> "$GITHUB_ENV"
+          npx vsce package --out "microbit-explorer-${VERSION}.vsix"
+
+      # Trace de ce qui part en ligne, téléchargeable depuis la page du travail.
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ${{ env.VSIX }}
+          path: ${{ env.VSIX }}
+          if-no-files-found: error
+
+      - name: Publier sur le Visual Studio Marketplace (OIDC, sans PAT)
+        run: npx vsce publish --packagePath "$VSIX" --oidc --skip-duplicate
